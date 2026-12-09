@@ -2361,10 +2361,7 @@ The original flag spellings (%(prog)s --switch, %(prog)s --list, ...) keep worki
     # Self-upgrade runs before switcher init so we don't touch config/keychain
     # just to upgrade the tool itself.
     if args.upgrade and EMBEDDED_PROG:
-        error(
-            "Upgrade harness-swap with the tool that installed it "
-            "(e.g. `uv tool upgrade harness-swap` or `pipx upgrade harness-swap`)."
-        )
+        error(f"Run `{EMBEDDED_PROG.split()[0]} upgrade` to upgrade harness-swap.")
         sys.exit(1)
     if args.upgrade:
         from claude_swap.update_check import run_self_upgrade

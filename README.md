@@ -51,6 +51,9 @@ hswap harnesses                # what is installed, which versions
 
 From a clone: `uv tool install .`
 
+Later, `hswap upgrade` moves a uv or pipx install to the newest release
+(an install pinned with `==` is reinstalled unpinned, extras and `--with` kept).
+
 Python 3.12+. hswap does not install a `cswap` command, so it never collides
 with an installed upstream claude-swap; `hswap claude ...` takes every cswap
 command (and `python -m claude_swap` still runs the engine directly).
@@ -185,7 +188,7 @@ a time (experimental, mock-verified).
 ## Commands
 
 ```
-hswap harnesses | list [H] | status [H] | capabilities [H] | doctor | migrate [--dry-run]
+hswap harnesses | list [H] | status [H] | capabilities [H] | doctor | migrate [--dry-run] | upgrade
 hswap config [list|get|set|unset|path]  plugins.trusted, rotation.threshold, usage.remote, auto.enabled, auto.cooldown, ui.theme
 hswap tui
 

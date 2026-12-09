@@ -11,9 +11,13 @@ from __future__ import annotations
 
 import argparse
 import os
+import shlex
+import subprocess
 import sys
 import time
+import tomllib
 from importlib.metadata import PackageNotFoundError, version
+from pathlib import Path
 
 from harness_swap import output
 from harness_swap.core import accounts as service
@@ -34,12 +38,13 @@ from harness_swap.core.rotation import STRATEGIES
 from harness_swap.core.store import AccountStore
 from harness_swap.core.usage import UsageService
 
-TOP_LEVEL = ("harnesses", "capabilities", "list", "ls", "status", "doctor", "migrate", "config", "tui", "help")
+TOP_LEVEL = ("harnesses", "capabilities", "list", "ls", "status", "doctor", "migrate", "config", "tui", "upgrade", "help")
+DIST = "harness-swap"
 
 
 def _version() -> str:
     try:
-        return version("harness-swap")
+        return version(DIST)
     except PackageNotFoundError:
         return "unknown"
 
@@ -614,6 +619,61 @@ def cmd_config(argv: list[str], registry: Registry) -> int:
     return 0
 
 
+def _requirement(req: dict) -> str:
+    """A uv receipt requirement as a command-line spec (``name[extras]specifier``)."""
+    if set(req) - {"name", "extras", "specifier"}:
+        raise HswapError(
+            f"{DIST} is pinned to one version and shares its environment with {req.get('name')} "
+            f"from a git, URL or path source; reinstall it yourself: uv tool install {DIST}@latest --with ..."
+        )
+    extras = f"[{','.join(req['extras'])}]" if req.get("extras") else ""
+    return f"{req['name']}{extras}{req.get('specifier', '')}"
+
+
+def _upgrade_command(prefix: Path) -> list[str]:
+    """The package-manager command that moves this install to the newest release.
+
+    uv's tool receipt and pipx's metadata sit in the environment's root, so
+    whichever is there owns the install. ``uv tool upgrade`` honours an exact
+    pin (``uv tool install harness-swap==X``) and upgrades nothing, so a pinned
+    install is reinstalled as ``@latest`` with the receipt's extras, ``--with``
+    packages and Python carried over; uv then records it unpinned.
+    """
+    if (prefix / "pipx_metadata.json").is_file():
+        return ["pipx", "upgrade", DIST]
+    try:
+        receipt = tomllib.loads((prefix / "uv-receipt.toml").read_text(encoding="utf-8"))["tool"]
+    except (OSError, tomllib.TOMLDecodeError, KeyError):
+        raise HswapError(
+            f"cannot tell how {DIST} was installed in {prefix} (no uv or pipx record); "
+            "upgrade it with the tool that installed it"
+        ) from None
+    reqs = receipt.get("requirements", [])
+    own = next((r for r in reqs if r.get("name") == DIST), {})
+    if not str(own.get("specifier", "")).startswith("=="):
+        return ["uv", "tool", "upgrade", DIST]
+    # shortcut: receipt options (index URLs, exclude-newer) are not carried over; add them if a pinned install needs them.
+    cmd = ["uv", "tool", "install", _requirement({**own, "specifier": ""}) + "@latest"]
+    for req in reqs:
+        if req is not own:
+            cmd += ["--with", _requirement(req)]
+    if receipt.get("python"):
+        cmd += ["--python", str(receipt["python"])]
+    return cmd
+
+
+def cmd_upgrade() -> int:
+    cmd = _upgrade_command(Path(sys.prefix))
+    if sys.platform == "win32":  # the running hswap.exe is locked, so uv/pipx cannot replace it from here
+        print(f"Close hswap and run: {' '.join(cmd)}")
+        return 1
+    print(f"$ {shlex.join(cmd)}", flush=True)
+    try:
+        return subprocess.run(cmd, check=False).returncode
+    except FileNotFoundError:
+        raise HswapError(f"{cmd[0]} is not on PATH; run it yourself: {shlex.join(cmd)}") from None
+
+
 HELP = """usage: hswap <command> [options]
        hswap <harness> <command> [options]
 
@@ -628,6 +688,7 @@ Across harnesses:
   hswap migrate [--dry-run]    review/apply legacy data migration
   hswap config [list|get|set|unset|path]
   hswap tui                    dashboard (also: bare hswap in a terminal)
+  hswap upgrade                upgrade hswap to the newest release (uv or pipx)
 
 Per harness ({harnesses}):
   hswap <harness> list | status | add [--login] | remove | switch | run | usage | refresh | auto | alias | capabilities
@@ -667,7 +728,7 @@ def run(argv: list[str], registry: Registry | None = None) -> int:
             p.add_argument("--dry-run", action="store_true")
         if head == "config":
             return cmd_config(rest, registry)
-        if head != "migrate" and head != "tui":
+        if head not in ("migrate", "tui", "upgrade"):
             p.add_argument("--json", action="store_true")
         args = p.parse_args(rest)
         if head == "harnesses":
@@ -683,6 +744,8 @@ def run(argv: list[str], registry: Registry | None = None) -> int:
             return cmd_doctor(registry, args.json)
         if head == "migrate":
             return cmd_migrate(registry, args.dry_run)
+        if head == "upgrade":
+            return cmd_upgrade()
         if head == "tui":
             from harness_swap.ui.tui import run as run_tui
 

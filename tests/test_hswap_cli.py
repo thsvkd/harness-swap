@@ -733,3 +733,61 @@ def test_refresh_reports_each_account_and_fails_on_any_failure(native, capsys):
     assert code == 0 and json.loads(out)["accounts"][0]["result"] == "token is fresh"
     code, _, _ = run(reg, capsys, "nat", "list")  # Native has its own command line: untouched
     assert code == 7
+
+
+# -- upgrade ---------------------------------------------------------------------
+
+
+def _receipt(prefix, body):
+    (prefix / "uv-receipt.toml").write_text(body, encoding="utf-8")
+    return prefix
+
+
+def test_upgrade_command_follows_the_installer(tmp_path):
+    assert cli._upgrade_command(_receipt(tmp_path, '[tool]\nrequirements = [{ name = "harness-swap" }]\n')) == [
+        "uv", "tool", "upgrade", "harness-swap",
+    ]
+    (tmp_path / "uv-receipt.toml").unlink()
+    (tmp_path / "pipx_metadata.json").write_text("{}")
+    assert cli._upgrade_command(tmp_path) == ["pipx", "upgrade", "harness-swap"]
+
+
+def test_upgrade_reinstalls_a_pinned_uv_install_with_its_extras(tmp_path):
+    # `uv tool upgrade` keeps an exact pin and upgrades nothing.
+    prefix = _receipt(tmp_path, """[tool]
+requirements = [
+    { name = "harness-swap", extras = ["menubar"], specifier = "==0.4.1" },
+    { name = "httpx", specifier = ">=0.27" },
+]
+python = "3.13"
+""")
+    assert cli._upgrade_command(prefix) == [
+        "uv", "tool", "install", "harness-swap[menubar]@latest", "--with", "httpx>=0.27", "--python", "3.13",
+    ]
+
+
+def test_upgrade_refuses_what_it_cannot_carry_over(tmp_path):
+    with pytest.raises(cli.HswapError, match="cannot tell how"):
+        cli._upgrade_command(tmp_path)
+    prefix = _receipt(tmp_path, """[tool]
+requirements = [{ name = "harness-swap", specifier = "==0.4.1" }, { name = "x", git = "https://g/x" }]
+""")
+    with pytest.raises(cli.HswapError, match="git, URL or path"):
+        cli._upgrade_command(prefix)
+
+
+def test_upgrade_runs_the_command(tmp_path, monkeypatch, capsys):
+    calls = []
+    monkeypatch.setattr(cli.sys, "prefix", str(_receipt(tmp_path, '[tool]\nrequirements = [{ name = "harness-swap" }]\n')))
+    monkeypatch.setattr(cli.sys, "platform", "darwin")
+    monkeypatch.setattr(cli.subprocess, "run", lambda cmd, check: calls.append(cmd) or type("R", (), {"returncode": 0})())
+    code, out, _ = run(Registry(discover_plugins=False), capsys, "upgrade")
+    assert (code, calls) == (0, [["uv", "tool", "upgrade", "harness-swap"]])
+    assert "$ uv tool upgrade harness-swap" in out
+
+    def missing(cmd, check):
+        raise FileNotFoundError(cmd[0])
+
+    monkeypatch.setattr(cli.subprocess, "run", missing)
+    code, _, err = run(Registry(discover_plugins=False), capsys, "upgrade")
+    assert code == 1 and "uv is not on PATH" in err

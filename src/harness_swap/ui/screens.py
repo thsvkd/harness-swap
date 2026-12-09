@@ -64,13 +64,17 @@ def _warning(snap: UsageSnapshot) -> str:
 
 
 def _tag(row: Row) -> str:
-    """Provider (harnesses fronting several) and plan: measured, else as stored at add."""
+    """Provider (harnesses fronting several), whose account it is (``details["organization"]``:
+    an organization's name, ``workspace`` or ``personal``) and plan: measured, else as stored at add.
+
+    Every row shows it: dashboard cards and minis, the switch and watch lists, the remove menu.
+    """
+    details = row.account.details
     parts = []
     if row.account.provider and len(row.adapter.providers) != 1:
         parts.append(row.account.provider)
-    plan = (row.usage.plan if row.usage is not None else None) or row.account.details.get("plan")
-    if isinstance(plan, str) and plan:
-        parts.append(plan)
+    plan = (row.usage.plan if row.usage is not None else None) or details.get("plan")
+    parts += [p for p in (details.get("organization"), plan) if isinstance(p, str) and p]
     return " · ".join(parts)
 
 
@@ -175,7 +179,7 @@ def card_text(row: Row, width: int, *, threshold: float | None, now: float, pale
 
 
 def mini_text(row: Row, now: float, palette: Palette) -> Text:
-    """One line for an inactive account: ``2  b@x.com  [plus]   5h 92% · 7d 63%``.
+    """One line for an inactive account: ``2  b@x.com  [personal · plus]   5h 92% · 7d 63%``.
 
     Percentages only, severity colored; a window at/over 100% brings its reset
     countdown along.

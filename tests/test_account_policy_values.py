@@ -200,7 +200,7 @@ class TestAccountSnapshotPolicyField:
         positional construction in the repo.
         """
         names = [f.name for f in dataclasses.fields(AccountSnapshot)]
-        assert names[-1] == "policy"
+        assert names[-2:] == ["policy", "plan"]  # ``plan`` was appended after it the same way
         assert names.index("policy") > names.index("disabled")
 
     def test_snapshot_is_still_frozen_and_still_has_display_tag(self):

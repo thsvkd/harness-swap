@@ -287,7 +287,7 @@ async def test_dashboard_groups_accounts_by_harness_and_switches(homes):
         panel = app.screen.query_one("#accounts-panel").render().plain
         # a heading per harness; the active account as a full card, the other as a mini
         assert panel.index("Codex CLI") < panel.index("a@x.com") < panel.index("b@x.com") < panel.index("Grok Build")
-        assert "b@x.com  [plus]   ● active" in panel and "a@x.com  [plus]   ● active" not in panel
+        assert "b@x.com  [personal · plus]   ● active" in panel and "a@x.com  [personal · plus]   ● active" not in panel
         assert "Grok Build  no accounts · Add account…" in panel
 
         await pilot.press("s")
@@ -302,7 +302,7 @@ async def test_dashboard_groups_accounts_by_harness_and_switches(homes):
         await _settle(pilot)
         assert not isinstance(app.screen, SwitchScreen)  # Enter switches and pops back
         assert ("Switch", "Switched Codex CLI to a@x.com") in [(t, m.splitlines()[0]) for t, m in toasts]
-        assert "a@x.com  [plus]   ● active" in app.screen.query_one("#accounts-panel").render().plain
+        assert "a@x.com  [personal · plus]   ● active" in app.screen.query_one("#accounts-panel").render().plain
     assert json.loads((tmp / "codex" / "auth.json").read_text())["tokens"]["account_id"] == "acct-user-a"
 
 

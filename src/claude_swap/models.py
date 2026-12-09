@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import re
 import sys
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -20,6 +21,26 @@ if TYPE_CHECKING:
 
 
 from harness_swap.core.models import normalize_alias  # noqa: E402,F401  (moved; one rule set)
+
+
+def org_tag(email: str, org_name: str) -> str:
+    """The organization's name, or 'personal'.
+
+    Claude gives every personal account an organization of its own named
+    ``"<email>'s Organization"``; that one reads as 'personal' too.
+    """
+    return org_name if org_name and org_name != f"{email}'s Organization" else "personal"
+
+
+def plan_label(fields: dict) -> str:
+    """``max 20x`` from ``{"plan": "max", "rateLimitTier": "default_claude_max_20x"}``.
+
+    The tier's multiple is what tells Max 5x from 20x; '' when the login
+    records no plan.
+    """
+    plan = fields.get("plan") or ""
+    multiple = re.search(r"_(\d+x)$", fields.get("rateLimitTier") or "")
+    return f"{plan} {multiple.group(1)}" if plan and multiple else plan
 
 
 #: Per-account switch-away threshold bounds, in binding-window utilization
@@ -167,8 +188,7 @@ class AccountInfo:
     @property
     def display_label(self) -> str:
         """Display label: 'email [OrgName]' or 'email [personal]'."""
-        tag = self.organization_name if self.organization_name else "personal"
-        return f"{self.email} [{tag}]"
+        return f"{self.email} [{org_tag(self.email, self.organization_name)}]"
 
     @classmethod
     def from_dict(cls, number: int, data: dict) -> AccountInfo:
@@ -216,11 +236,16 @@ class AccountSnapshot:
     #: Per-account auto-switch overrides. Appended last and defaulted, so every
     #: pre-existing construction site keeps working and yields the default.
     policy: AccountPolicy = AccountPolicy()
+    #: ``plan_label`` of the stored login ("max 20x"); '' when it records none.
+    plan: str = ""
 
     @property
     def display_tag(self) -> str:
-        """Org tag for display: the org name, or 'personal'."""
-        return self.org_name if self.org_name else "personal"
+        """Whose account it is and its plan: 'Acme · team 5x', 'personal · max 20x'.
+
+        Every TUI row (dashboard, switch and watch cards, minis, menus) shows it.
+        """
+        return " · ".join(t for t in (org_tag(self.email, self.org_name), self.plan) if t)
 
 
 @dataclass(frozen=True)

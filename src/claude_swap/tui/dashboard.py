@@ -114,7 +114,10 @@ class DashboardScreen(Screen):
             action = "→ enable" if acc.disabled else "→ disable"
             state = "  (disabled)" if acc.disabled else ""
             entries.append(
-                (f"{acc.number}  {name}{state}   {action}", f"disable:{acc.number}")
+                (
+                    f"{acc.number}  {name}  [{acc.display_tag}]{state}   {action}",
+                    f"disable:{acc.number}",
+                )
             )
         entries.append(_BACK)
         return entries

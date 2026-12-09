@@ -226,6 +226,20 @@ def test_doctor_compares_the_upstream_cswap_release_line(monkeypatch):
     assert finding[0] == "info"
 
 
+def test_accounts_say_whose_they_are_and_their_plan():
+    engine = FakeEngine()
+    rows = engine.list_accounts()
+    rows["accounts"][0].update(
+        organizationName="b@x.com's Organization", plan="max", rateLimitTier="default_claude_max_20x"
+    )
+    engine.list_accounts = lambda json_output=False: rows
+    adapter = ClaudeAdapter()
+    adapter._engine = engine
+    first, second = adapter.list_accounts()
+    assert (first.details["organization"], first.details["plan"]) == ("personal", "max 20x")
+    assert second.details["organization"] == "Org" and "plan" not in second.details
+
+
 def test_disabled_accounts_are_marked_everywhere():
     from harness_swap import output
 

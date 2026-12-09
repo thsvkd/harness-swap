@@ -4448,6 +4448,35 @@ class TestAccountInfoOrgFields:
         assert org.display_label == "u@e.com [Acme]"
         assert personal.display_label == "u@e.com [personal]"
 
+    def test_auto_named_org_of_a_personal_account_reads_personal(self):
+        """Claude names every personal account's own org "<email>'s Organization"."""
+        from claude_swap.models import AccountInfo, org_tag
+        auto = AccountInfo(email="u@e.com", uuid="u", organization_uuid="o",
+                           organization_name="u@e.com's Organization", added="", number=1)
+        assert auto.display_label == "u@e.com [personal]"
+        assert org_tag("u@e.com", "x@e.com's Organization") == "x@e.com's Organization"
+
+    @pytest.mark.parametrize("fields, label", [
+        ({"plan": "max", "rateLimitTier": "default_claude_max_20x"}, "max 20x"),
+        ({"plan": "team", "rateLimitTier": "default_claude_max_5x"}, "team 5x"),
+        ({"plan": "team", "rateLimitTier": "default_raven"}, "team"),
+        ({"plan": "pro"}, "pro"),
+        ({"rateLimitTier": "default_claude_max_20x"}, ""),
+        ({}, ""),
+    ])
+    def test_plan_label(self, fields, label):
+        from claude_swap.models import plan_label
+        assert plan_label(fields) == label
+
+    def test_display_tag_names_the_owner_then_the_plan(self):
+        from claude_swap.models import AccountSnapshot
+        from claude_swap.usage_store import UsageEntry
+        base = {"number": "1", "email": "u@e.com", "org_uuid": "o", "is_active": True,
+                "kind": "oauth", "switchable": True, "usage": UsageEntry()}
+        assert AccountSnapshot(org_name="Acme", plan="team 5x", **base).display_tag == "Acme · team 5x"
+        assert AccountSnapshot(org_name="u@e.com's Organization", plan="max 20x", **base).display_tag == "personal · max 20x"
+        assert AccountSnapshot(org_name="", **base).display_tag == "personal"
+
 
 # ── Task 3: _account_exists composite key ────────────────────────────────────
 

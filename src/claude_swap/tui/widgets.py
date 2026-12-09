@@ -218,7 +218,7 @@ def mini_account_text(
 ) -> Text:
     """One minimized line for an inactive account.
 
-    ``2  work@acme.dev [personal]   5h 92% · 7d 63%`` — pcts only, severity
+    ``2  work@acme.dev [personal · max 20x]   5h 92% · 7d 63%`` — pcts only, severity
     colored; a window at/over 100% brings its reset countdown along, and a
     maxed per-model window shows as ``Fable (!)``. Sentinel states show
     their label instead.

@@ -73,6 +73,7 @@ from harness_swap.core.models import (
     unavailable,
     unsupported,
 )
+from harness_swap.core.store import StoredAccount
 from harness_swap.infrastructure import jsonrpc, processes, spawn
 
 _AUTH_CLAIMS = "https://api.openai.com/auth"
@@ -102,6 +103,16 @@ _TERMS = (
     'or restrictions" (https://openai.com/policies/row-terms-of-use; current wording not verified); OpenAI has not said whether '
     "switching between your own accounts counts. You are responsible for complying"
 )
+
+
+#: ChatGPT plans that are a workspace's, not one person's: Codex's own
+#: ``KnownPlan::is_workspace_account`` (openai/codex, codex-rs/protocol/src/auth.rs).
+_WORKSPACE_PLANS = frozenset({
+    "team", "self_serve_business_prolite", "self_serve_business_usage_based", "business", "ent26",
+    "hc_consumption", "law", "finserv", "enterprise_cbp_automation", "enterprise_cbp_usage_based",
+    "enterprise", "hc", "edu", "education", "edu_plus", "edu_pro", "sci", "sci_plus",
+})
+_PERSONAL_PLANS = frozenset({"free", "go", "plus", "pro", "prolite", "promax"})
 
 
 class CodexAuthFormat:
@@ -365,6 +376,13 @@ class CodexAdapter(FileCredentialAdapter):
     fmt = CodexAuthFormat()
     #: The provider's terms on switching accounts, shown when it is opted in to usage.remote/auto.enabled.
     terms = _TERMS
+
+    def _to_account(self, acc: StoredAccount, active: bool | None) -> Account:
+        """Adds whose account it is, read off the plan stored at add (an unknown plan says nothing)."""
+        account = super()._to_account(acc, active)
+        plan = str(account.details.get("plan") or "").lower()
+        owner = "workspace" if plan in _WORKSPACE_PLANS else "personal" if plan in _PERSONAL_PLANS else None
+        return dataclasses.replace(account, details=account.details | {"organization": owner}) if owner else account
 
     @property
     def _lapse_mark(self) -> Path:

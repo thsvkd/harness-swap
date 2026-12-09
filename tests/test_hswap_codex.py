@@ -49,6 +49,16 @@ def test_identity_comes_from_the_id_token(codex):
     assert acc.details["plan"] == "plus"
 
 
+def test_accounts_say_whose_they_are_by_plan(codex):
+    """Codex's own workspace plans read 'workspace'; a plan Codex does not know says nothing."""
+    adapter, home = codex
+    for i, plan in enumerate(("plus", "team", "self_serve_business_usage_based", "mystery")):
+        write_json(home / "auth.json", codex_auth(f"{i}@x.com", f"user-{i}", f"acct-{i}", plan=plan))
+        adapter.add_account()
+    owners = [a.details.get("organization") for a in adapter.list_accounts()]
+    assert owners == ["personal", "workspace", "workspace", None]
+
+
 def test_same_user_in_two_workspaces_is_two_accounts(codex):
     adapter, home = codex
     login(home, "a@x.com", "user-a", "personal")

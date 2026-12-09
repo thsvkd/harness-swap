@@ -91,6 +91,8 @@ from claude_swap.models import (
     normalize_account_priority,
     normalize_account_threshold,
     normalize_alias,
+    org_tag,
+    plan_label,
 )
 from claude_swap.printer import (
     abbreviate_path,
@@ -2487,7 +2489,7 @@ class ClaudeAccountSwitcher:
         seq_data = self._get_sequence_data() or {}
         active_number: str | None = None
         accounts: list[AccountSnapshot] = []
-        for num, email, org_name, org_uuid, is_active, _creds, alias in accounts_info:
+        for num, email, org_name, org_uuid, is_active, creds, alias in accounts_info:
             n = str(num)
             if is_active:
                 active_number = n
@@ -2504,6 +2506,7 @@ class ClaudeAccountSwitcher:
                     alias=alias,
                     disabled=self._disabled_from_data(seq_data, n),
                     policy=self._policy_from_data(seq_data, n),
+                    plan=plan_label(oauth.plan_fields(creds)) if creds else "",
                 )
             )
         return AccountsSnapshot(
@@ -4445,7 +4448,7 @@ class ClaudeAccountSwitcher:
     @staticmethod
     def _get_display_tag(email: str, org_name: str, org_uuid: str) -> str:
         """Return display tag for an account's org context."""
-        return org_name if org_name else "personal"
+        return org_tag(email, org_name)
 
     def _find_account_by_alias(self, alias: str) -> str | None:
         """Return the account number whose alias matches (case-insensitive), if any.
@@ -4502,7 +4505,7 @@ class ClaudeAccountSwitcher:
             return matches[0]
 
         details = ", ".join(
-            f"{num} [{data['accounts'][num].get('organizationName') or 'personal'}]"
+            f"{num} [{org_tag(data['accounts'][num].get('email', ''), data['accounts'][num].get('organizationName') or '')}]"
             for num in matches
         )
         raise ConfigError(

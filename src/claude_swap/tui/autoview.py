@@ -336,6 +336,7 @@ class AutoScreen(Screen):
             entry = Text()
             entry.append(f"\n  {acc.number:>2}  ", style=palette.foreground)
             entry.append(acc.email, style=palette.foreground)
+            entry.append(f"  [{acc.display_tag}]", style=palette.muted)
             if (sentinel := data.display_sentinel(acc.usage)) is not None:
                 entry.append(
                     f"  {data.sentinel_label(sentinel)}", style=palette.muted

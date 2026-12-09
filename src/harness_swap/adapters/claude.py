@@ -296,7 +296,10 @@ class ClaudeAdapter:
         return self._rows
 
     def _account(self, row: dict) -> Account:
+        from claude_swap.models import org_tag, plan_label
+
         org = row.get("organizationUuid") or ""
+        plan = plan_label(row)
         return Account(
             harness=self.id,
             identity=f"{row['email']}/{org or 'personal'}",
@@ -306,7 +309,8 @@ class ClaudeAdapter:
             alias=row.get("alias"),
             auth_mode="api_key" if row.get("usageStatus") == "api_key" else "oauth",
             active=bool(row.get("active")),
-            details={"organization": row.get("organizationName") or "personal"}
+            details={"organization": org_tag(row["email"], row.get("organizationName") or "")}
+            | ({"plan": plan} if plan else {})
             | ({"disabled": True} if row.get("disabled") else {}),
         )
 

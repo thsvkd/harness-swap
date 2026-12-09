@@ -314,6 +314,15 @@ class TestListJson:
         assert (by_num[2]["plan"], by_num[2]["rateLimitTier"]) == ("max", "default_claude_max_20x")
         assert "sk-" not in json.dumps(payload)
 
+        # The TUI snapshot carries the same plan, as its tag shows it.
+        with patch.object(switcher, "_read_active_credentials",
+                          return_value=ActiveCredentials(active_creds, False)), \
+             patch.object(switcher, "_read_account_credentials", return_value=backup_creds), \
+             patch("claude_swap.oauth.try_fetch_usage_for_account", return_value=oauth.UsageOutcome(None)):
+            snap = switcher.accounts_snapshot()
+        plans = {a.number: a.plan for a in snap.accounts}
+        assert (plans["1"], plans["2"]) == ("", "max 20x")
+
     def test_usage_status_no_credentials_and_unavailable(
         self, temp_home: Path, mock_claude_config: Path,
         sample_sequence_data: dict,
